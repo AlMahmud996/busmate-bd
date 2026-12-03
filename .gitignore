@@ -31,6 +31,7 @@ npm-debug.log*
 *.key
 *.p12
 *.jks
+keys/
 
 # Local Docker data and logs
 infrastructure/**/data/

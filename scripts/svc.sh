@@ -21,5 +21,8 @@ set -a
 . ./.env
 set +a
 
+# Where scripts/make-keys.sh puts the JWT keys; the service reads them from here.
+export JWT_KEY_DIR="${JWT_KEY_DIR:-$PWD/keys}"
+
 cd "backend/$service"
 exec ./mvnw "$@"
