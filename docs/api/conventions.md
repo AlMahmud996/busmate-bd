@@ -1,6 +1,6 @@
 # API conventions
 
-Status: APPROVED on 2026-11-23. Applies to every service. Based on SRS v0.5 and diagrams 03, 04, 07, 10 and 11.
+Status: APPROVED on 2026-11-23, amended on 2026-12-03 (AC-7). Applies to every service. Based on SRS v0.5 and diagrams 03, 04, 07, 10 and 11.
 
 Legend: [SRS] is a confirmed requirement. [REC] is a recommendation, not in the SRS. Decisions are in section 11.
 
@@ -76,7 +76,24 @@ Every error uses the problem details format (RFC 9457), `Content-Type: applicati
 | 429 | Rate limit. Always with `Retry-After`. |
 | 503 | A dependency is down. Always with `Retry-After`. |
 
-Codes used by more than one service: `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `DEPENDENCY_UNAVAILABLE`, `INTERNAL_ERROR`. Each service adds its own, listed in its contract.
+Codes used by more than one service: `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `CONFLICT`, `UNSUPPORTED_MEDIA_TYPE`, `RATE_LIMITED`, `DEPENDENCY_UNAVAILABLE`, `INTERNAL_ERROR`. Each service adds its own, listed in its contract.
+
+Every service maps a status to a code the same way, including for errors that the framework raises before any service code runs:
+
+| Status | `code` |
+|---|---|
+| 400 | `MALFORMED_REQUEST` |
+| 401 | `UNAUTHENTICATED` |
+| 403 | `FORBIDDEN` |
+| 404 | `NOT_FOUND` |
+| 405 | `METHOD_NOT_ALLOWED` |
+| 409 | `CONFLICT`, or a more specific code from the service contract, such as `ACCOUNT_EXISTS` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| 422 | `VALIDATION_FAILED` |
+| 429 | `RATE_LIMITED` |
+| 503 | `DEPENDENCY_UNAVAILABLE` |
+| any other 5xx | `INTERNAL_ERROR` |
+| any other 4xx | `MALFORMED_REQUEST` |
 
 ## 6. Lists and pagination
 
@@ -124,3 +141,4 @@ The gateway allows only the origins in an environment variable (the three fronte
 | AC-4 | Page-and-size pagination, or cursors? | Page and size. Simple, and the lists here are small. |
 | AC-5 | `snake_case` or `camelCase` in JSON? | `snake_case`, to match the database and the Kafka events. Spring needs one setting for it. |
 | AC-6 | Contracts in Markdown first, or OpenAPI YAML first? | Markdown first. It is easier to review, and OpenAPI is generated from code and compared. |
+| AC-7 | Which `code` for errors that Spring raises itself (unreadable body, wrong method, wrong content type)? | Decided on 2026-12-03, accepted as recommended: `MALFORMED_REQUEST` (400), `METHOD_NOT_ALLOWED` (405) and `UNSUPPORTED_MEDIA_TYPE` (415), with the status-to-code table in section 5. |
