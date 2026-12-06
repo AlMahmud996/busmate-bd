@@ -1,6 +1,7 @@
 package com.busmate.user.token;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -22,5 +23,15 @@ public class TokenConfig {
             return SigningKeyLoader.generateEphemeral();
         }
         return SigningKeyLoader.fromPemFiles(Path.of(properties.keyDir()));
+    }
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    JwtService jwtService(SigningKey signingKey, JwtProperties properties, Clock clock) {
+        return new JwtService(signingKey, properties, clock);
     }
 }
