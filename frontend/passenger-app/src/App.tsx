@@ -1,0 +1,34 @@
+import { Link, Route, Routes } from 'react-router-dom'
+import LoginPage from './pages/LoginPage.tsx'
+import ResultsPage from './pages/ResultsPage.tsx'
+import SearchPage from './pages/SearchPage.tsx'
+import SeatMapPage from './pages/SeatMapPage.tsx'
+
+export default function App() {
+  return (
+    <div className="min-h-screen bg-base-200">
+      <header className="bg-base-100 shadow-sm">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+          <Link to="/" className="text-xl font-bold">
+            BusMate BD
+          </Link>
+          <Link to="/login" className="btn btn-ghost btn-sm">
+            Log in
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl px-4 py-6">
+        <div role="alert" className="alert alert-warning mb-6">
+          <span>Demo data. These screens are not connected to the backend yet.</span>
+        </div>
+        <Routes>
+          <Route path="/" element={<SearchPage />} />
+          <Route path="/trips" element={<ResultsPage />} />
+          <Route path="/trip" element={<SeatMapPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="*" element={<p>Page not found.</p>} />
+        </Routes>
+      </main>
+    </div>
+  )
+}
