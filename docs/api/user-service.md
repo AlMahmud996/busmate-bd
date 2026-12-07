@@ -150,7 +150,7 @@ Both fields are optional. Disabling a driver also revokes that driver's refresh 
 | `full_name` | 2 to 100 characters, trimmed. |
 | `phone` | A Bangladesh mobile number: `01XXXXXXXXX` (11 digits, second part 3 to 9), or `+8801XXXXXXXXX`, or `8801XXXXXXXXX`. Stored as `+8801XXXXXXXXX`. |
 | `email` | A valid address, lower-cased, at most 254 characters. |
-| `password` | 8 to 72 characters. No composition rules, but it must not be the phone, the email or a very common password (UC-4). The limit of 72 is a BCrypt limit. |
+| `password` | At least 8 characters and at most 72 bytes in UTF-8. No composition rules, but it must not be the phone, the email or a very common password (UC-4). The limit of 72 bytes is a BCrypt limit. Most characters use 1 byte, a Bengali letter uses 3. |
 | `status` | `ACTIVE` or `DISABLED`. |
 
 ## 6. Internal endpoint for Trip Service
