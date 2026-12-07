@@ -11,6 +11,12 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -28,6 +34,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    private static final AuthenticationTrustResolver TRUST = new AuthenticationTrustResolverImpl();
 
     public record FieldProblem(String field, String message) {
     }
@@ -49,6 +57,43 @@ public class ApiExceptionHandler {
                 HttpStatusCode.valueOf(400), "The request body cannot be read.");
         problem.setTitle("Malformed request");
         return respond(problem, "MALFORMED_REQUEST", null, null);
+    }
+
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ProblemDetail> onApi(ApiException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatusCode.valueOf(ex.status()), ex.getMessage());
+        problem.setTitle(ex.title());
+        return respond(problem, ex.code(), ex.errors().isEmpty() ? null : ex.errors(), null);
+    }
+
+    /**
+     * Same rule as Spring Security's own filter: a caller who is not logged in is
+     * asked to log in (401), a logged-in caller who may not do this is refused (403).
+     * The exception message is not sent to the client.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> onAccessDenied(AccessDeniedException ex) {
+        Authentication caller = SecurityContextHolder.getContext().getAuthentication();
+        if (caller == null || TRUST.isAnonymous(caller)) {
+            return unauthenticated();
+        }
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatusCode.valueOf(403), "You are not allowed to do this.");
+        problem.setTitle("Forbidden");
+        return respond(problem, "FORBIDDEN", null, null);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> onAuthentication(AuthenticationException ex) {
+        return unauthenticated();
+    }
+
+    private static ResponseEntity<ProblemDetail> unauthenticated() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatusCode.valueOf(401), "Authentication is required.");
+        problem.setTitle("Unauthenticated");
+        return respond(problem, "UNAUTHENTICATED", null, null);
     }
 
     @ExceptionHandler(Exception.class)
