@@ -47,8 +47,13 @@ public class ApiException extends RuntimeException {
 
     /** 422 for a rule that bean validation cannot express, with the same body shape as the automatic one. */
     public static ApiException validation(String field, String message) {
+        return validation(List.of(new FieldProblem(field, message)));
+    }
+
+    /** 422 with several field problems at once, in the same body shape as the automatic validation error. */
+    public static ApiException validation(List<FieldProblem> problems) {
         return new ApiException(422, "VALIDATION_FAILED", "Validation failed",
-                "One or more fields are invalid.", List.of(new FieldProblem(field, message)));
+                "One or more fields are invalid.", problems);
     }
 
     public int status() {
