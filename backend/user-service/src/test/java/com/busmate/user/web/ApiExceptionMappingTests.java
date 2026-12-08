@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The errors this service raises on purpose, and the Spring Security exceptions that reach a controller. */
-@WebMvcTest
+@WebMvcTest(controllers = ApiExceptionMappingTests.TestController.class)
 class ApiExceptionMappingTests {
 
     @Autowired

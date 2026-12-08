@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@WebMvcTest
+@WebMvcTest(controllers = ApiExceptionHandlerTests.TestController.class)
 class ApiExceptionHandlerTests {
 
     private static final String GOOD_ID = "6c1e2f40-8b53-4a77-b1d2-0a9e6f3c11aa";
