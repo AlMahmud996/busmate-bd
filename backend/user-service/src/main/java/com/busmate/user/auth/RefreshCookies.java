@@ -38,4 +38,15 @@ public class RefreshCookies {
                 .maxAge(lifetime)
                 .build();
     }
+
+    /** An expired cookie with the same name, path and flags, which makes the browser delete it. */
+    public ResponseCookie clear() {
+        return ResponseCookie.from(NAME, "")
+                .httpOnly(true)
+                .secure(properties.secure())
+                .sameSite("Strict")
+                .path(PATH)
+                .maxAge(Duration.ZERO)
+                .build();
+    }
 }

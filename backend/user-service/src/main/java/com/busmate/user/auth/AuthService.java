@@ -9,6 +9,7 @@ import com.busmate.user.domain.Role;
 import com.busmate.user.domain.User;
 import com.busmate.user.repository.UserRepository;
 import com.busmate.user.token.JwtService;
+import com.busmate.user.token.RefreshTokenException;
 import com.busmate.user.token.RefreshTokenService;
 import com.busmate.user.web.ApiException;
 import com.busmate.user.web.ApiExceptionHandler.FieldProblem;
@@ -16,12 +17,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 /**
- * Registration and login, and later refresh and logout.
+ * Registration, login, refresh and logout.
  *
  * Methods here are not @Transactional on purpose. Hashing a password takes a few
  * hundred milliseconds and must not hold a database connection. Each repository
@@ -30,6 +33,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -125,7 +130,46 @@ public class AuthService {
         return password.getBytes(StandardCharsets.UTF_8).length <= PasswordPolicy.MAX_BYTES;
     }
 
+    /**
+     * Swaps a refresh token for a new one and issues a new access token. A token that
+     * cannot be used gives the same 401 whatever the reason. A token that was already
+     * rotated counts as stolen: RefreshTokenService then revokes every token of the
+     * account, and that revocation has to survive this failed call, so this method must
+     * not be @Transactional. The account is checked after the rotation, because the token
+     * service knows nothing about accounts. A disabled or missing account loses all its
+     * tokens, the one just issued included.
+     */
+    public RefreshResult refresh(String presentedToken) {
+        RefreshTokenService.Rotation rotation;
+        try {
+            rotation = refreshTokens.rotate(presentedToken);
+        } catch (RefreshTokenException e) {
+            if (e.reason() == RefreshTokenException.Reason.REUSED) {
+                log.warn("A revoked refresh token was presented again. Every token of that account is revoked.");
+            }
+            throw ApiException.refreshInvalid();
+        }
+        Optional<User> account = users.findById(rotation.userId())
+                .filter(candidate -> candidate.getStatus() == AccountStatus.ACTIVE);
+        if (account.isEmpty()) {
+            refreshTokens.revokeAll(rotation.userId());
+            throw ApiException.refreshInvalid();
+        }
+        User user = account.get();
+        JwtService.AccessToken accessToken = jwtService.issueAccessToken(user.getId(), user.getRole(), user.getFullName());
+        return new RefreshResult(accessToken, rotation.token());
+    }
+
+    /** Revokes the token if it is a real one. It never fails, so logout always works. */
+    public void logout(String presentedToken) {
+        refreshTokens.revoke(presentedToken);
+    }
+
     /** The account and the two tokens issued for it. The tokens print without their values. */
     public record LoginResult(User user, JwtService.AccessToken accessToken, RefreshTokenService.IssuedToken refreshToken) {
+    }
+
+    /** A new access token and the refresh token that replaces the one that was presented. */
+    public record RefreshResult(JwtService.AccessToken accessToken, RefreshTokenService.IssuedToken refreshToken) {
     }
 }
