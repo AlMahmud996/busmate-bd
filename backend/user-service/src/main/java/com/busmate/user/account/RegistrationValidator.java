@@ -15,8 +15,6 @@ import java.util.regex.Pattern;
  */
 public final class RegistrationValidator {
 
-    private static final int NAME_MIN = 2;
-    private static final int NAME_MAX = 100;
     private static final int EMAIL_MAX = 254;
 
     // Something@domain.tld without spaces. v1 has no confirmation email, so nothing stricter helps.
@@ -43,10 +41,9 @@ public final class RegistrationValidator {
     public Result validate(String fullName, String phone, String email, String password) {
         List<FieldProblem> problems = new ArrayList<>();
 
-        String name = fullName == null ? "" : fullName.strip();
-        int nameLength = name.codePointCount(0, name.length());
-        if (nameLength < NAME_MIN || nameLength > NAME_MAX) {
-            problems.add(new FieldProblem("full_name", "must be " + NAME_MIN + " to " + NAME_MAX + " characters"));
+        String name = FullNames.clean(fullName);
+        if (!FullNames.isValid(name)) {
+            problems.add(new FieldProblem("full_name", FullNames.MESSAGE));
         }
 
         String phoneGiven = blankToNull(phone);
@@ -88,7 +85,8 @@ public final class RegistrationValidator {
         return new Result(new Cleaned(name, cleanPhone, cleanEmail), List.of());
     }
 
-    private static String passwordMessage(Problem problem) {
+    /** The message for a password problem. The password change uses it too. */
+    public static String passwordMessage(Problem problem) {
         return switch (problem) {
             case TOO_SHORT -> "must be at least " + PasswordPolicy.MIN_CHARACTERS + " characters";
             case TOO_LONG -> "must be at most " + PasswordPolicy.MAX_BYTES + " bytes in UTF-8";
