@@ -45,6 +45,12 @@ public class ApiException extends RuntimeException {
                 "The refresh token is missing, expired or no longer valid.", null);
     }
 
+    /** 404: there is no such thing, or it belongs to somebody else. The same answer for both, so nothing leaks. */
+    public static ApiException notFound() {
+        return new ApiException(404, "NOT_FOUND", "Not found",
+                "The resource does not exist.", null);
+    }
+
     /** 422 for a rule that bean validation cannot express, with the same body shape as the automatic one. */
     public static ApiException validation(String field, String message) {
         return validation(List.of(new FieldProblem(field, message)));

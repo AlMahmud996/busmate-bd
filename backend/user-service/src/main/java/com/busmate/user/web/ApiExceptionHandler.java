@@ -5,6 +5,7 @@ import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -55,6 +56,15 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> onUnreadable(HttpMessageNotReadableException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatusCode.valueOf(400), "The request body cannot be read.");
+        problem.setTitle("Malformed request");
+        return respond(problem, "MALFORMED_REQUEST", null, null);
+    }
+
+    /** A path variable or query parameter of the wrong type, such as a malformed id. The value is not echoed back. */
+    @ExceptionHandler(TypeMismatchException.class)
+    public ResponseEntity<ProblemDetail> onTypeMismatch(TypeMismatchException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatusCode.valueOf(400), "A parameter has the wrong type.");
         problem.setTitle("Malformed request");
         return respond(problem, "MALFORMED_REQUEST", null, null);
     }
