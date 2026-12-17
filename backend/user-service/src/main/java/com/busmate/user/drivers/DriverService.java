@@ -99,6 +99,17 @@ public class DriverService {
         return saved;
     }
 
+    /**
+     * Whether the account is an active driver created by that operator. Anything else,
+     * including an id that does not exist, is just false: this answers Trip Service and
+     * gives away nothing.
+     */
+    public boolean isActiveDriverOf(UUID driverId, UUID operatorId) {
+        return users.findByIdAndRoleAndCreatedByUserId(driverId, Role.DRIVER, operatorId)
+                .filter(driver -> driver.getStatus() == AccountStatus.ACTIVE)
+                .isPresent();
+    }
+
     private static void requireValidPaging(int page, int size) {
         List<FieldProblem> problems = new ArrayList<>();
         if (page < 0) {
