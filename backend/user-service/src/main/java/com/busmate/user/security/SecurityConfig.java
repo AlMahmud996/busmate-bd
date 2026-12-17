@@ -4,6 +4,7 @@ import com.busmate.user.token.JwtService;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,11 +34,15 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * controllers, so every error body has the same problem+json shape and the
  * correlation id.
  *
+ * It applies only to a servlet web application. A run without a web server, such as
+ * scripts/seed-operator.sh, has no filter chain and no MVC beans to wire it to.
+ *
  * CSRF protection is off. No cookie logs anybody in: the access token is a header,
  * and the refresh cookie is SameSite=Strict and is read only by /api/v1/auth/refresh
  * and /api/v1/auth/logout.
  */
 @Configuration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableWebSecurity
 @EnableConfigurationProperties(CorsProperties.class)
 public class SecurityConfig {
