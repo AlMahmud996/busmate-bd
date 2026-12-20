@@ -60,7 +60,7 @@ Request:
 }
 ```
 
-At least one of `phone` and `email` is required [SRS FR-P1]. The role is always PASSENGER. The caller cannot choose it.
+At least one of `phone` and `email` is required [SRS FR-P1]. The role is always PASSENGER. The caller cannot choose it. A phone or email that is empty or only spaces counts as not given (UC-10). When neither is given, the 422 lists the problem on both fields (UC-11). A missing phone or email is `null` in the response, and `created_at` has whole seconds (UC-17).
 
 Response 201:
 
@@ -76,7 +76,7 @@ Response 201:
 }
 ```
 
-Errors: 422 `VALIDATION_FAILED`, 409 `ACCOUNT_EXISTS` (the phone or the email is already used). No tokens are returned. The app calls login next (UC-2).
+Errors: 422 `VALIDATION_FAILED`, 409 `ACCOUNT_EXISTS` (the phone or the email is already used). One 422 lists every field problem, in field order. The unique constraints on phone and email are the only duplicate check, also when two requests race. No tokens are returned. The app calls login next (UC-2).
 
 ### POST /auth/login
 
@@ -86,7 +86,7 @@ Request:
 { "identifier": "01712345678", "password": "a long passphrase" }
 ```
 
-`identifier` is a phone number or an email. Response 200, plus a `Set-Cookie` header for the refresh token:
+`identifier` is a phone number or an email. A missing or empty identifier or password gives 422. Response 200, plus a `Set-Cookie` header for the refresh token (`HttpOnly`, `SameSite=Strict`, path `/api/v1/auth`, 7 days, `Secure` by default, UC-15). A new login keeps older refresh tokens valid, so a user can be logged in on several devices (UC-14):
 
 ```json
 {
@@ -97,11 +97,11 @@ Request:
 }
 ```
 
-Errors: 401 `INVALID_CREDENTIALS`. It is the same answer for an unknown identifier, a wrong password and a disabled account, so the response does not tell anyone which accounts exist. 429 `RATE_LIMITED` from the gateway.
+Errors: 401 `INVALID_CREDENTIALS`. It is the same answer for an unknown identifier, a wrong password and a disabled account, so the response does not tell anyone which accounts exist. A password over 72 bytes is just a wrong password (UC-13). 429 `RATE_LIMITED` from the gateway.
 
 ### POST /auth/refresh
 
-No body. The cookie carries the token. Response 200 with a new `access_token` and `expires_in`, and a new cookie. Errors: 401 `REFRESH_INVALID` (missing, expired, revoked or reused).
+No body. The cookie carries the token. Response 200 with a new `access_token` and `expires_in`, and a new cookie. Errors: 401 `REFRESH_INVALID` (missing, expired, revoked or reused). A failed refresh does not clear the cookie (UC-16). The response has no user object, so the app reads `GET /users/me`.
 
 ### POST /auth/logout
 
@@ -109,11 +109,11 @@ No body. Response 204. It always succeeds, even if the cookie is missing, and it
 
 ### GET /auth/jwks.json
 
-Standard JWKS with `kid`, `kty`, `alg`, `use`, `n`, `e` for each active key. The gateway and the services cache it and re-fetch it when they meet an unknown `kid`.
+Standard JWKS with `kid`, `kty`, `alg`, `use`, `n`, `e` for each active key. The gateway and the services cache it and re-fetch it when they meet an unknown `kid`. The response is `application/json` with `Cache-Control: public, max-age=300`, so it may be cached for 5 minutes (UC-20).
 
 ### GET /users/me and PATCH /users/me
 
-Response is the same shape as the register response. `PATCH` accepts `{ "full_name": "..." }`. Phone and email cannot be changed in v1, because there is no way to verify a new one (UC-5).
+Response is the same shape as the register response. `PATCH` accepts `{ "full_name": "..." }`. `full_name` is required, and other fields are ignored (UC-22). Phone and email cannot be changed in v1, because there is no way to verify a new one (UC-5).
 
 ### POST /users/me/password
 
@@ -121,7 +121,7 @@ Response is the same shape as the register response. `PATCH` accepts `{ "full_na
 { "current_password": "...", "new_password": "..." }
 ```
 
-Response 204. Revokes all refresh tokens of the user. The current access token keeps working until it expires. Errors: 401 `INVALID_CREDENTIALS` if the current password is wrong, 422 for a weak new one.
+Response 204. Revokes all refresh tokens of the user. The current access token keeps working until it expires. Errors: 401 `INVALID_CREDENTIALS` if the current password is wrong, 422 for a weak new one. The checks run in this order: required fields (422), current password (401), rules for the new password (422, field `new_password`). A new password equal to the current one is accepted (UC-23).
 
 ### POST /users/drivers (operator)
 
@@ -133,7 +133,7 @@ Creates a DRIVER account with `created_by_user_id` set to the calling operator. 
 
 ### GET /users/drivers (operator)
 
-A page of the operator's own drivers, as in the conventions. Query: `page`, `size`, optional `status`.
+A page of the operator's own drivers, as in the conventions. Query: `page`, `size`, optional `status`. Defaults: page 0, size 20, newest first. A page or size out of range gives 422 on that field, and a non-numeric value gives 400 (UC-24).
 
 ### PATCH /users/drivers/{id} (operator)
 
@@ -141,15 +141,15 @@ A page of the operator's own drivers, as in the conventions. Query: `page`, `siz
 { "full_name": "Karim Mia", "status": "DISABLED" }
 ```
 
-Both fields are optional. Disabling a driver also revokes that driver's refresh tokens. A driver that does not belong to the caller gives 404.
+Both fields are optional. `{}` gives 200 and changes nothing. Setting `"status": "DISABLED"` always revokes the driver's refresh tokens (UC-25). A driver that does not belong to the caller and a driver that does not exist give the same 404 (UC-26). A malformed id gives 400 `MALFORMED_REQUEST` (UC-27).
 
 ## 5. Validation rules
 
 | Field | Rule |
 |---|---|
 | `full_name` | 2 to 100 characters, trimmed. |
-| `phone` | A Bangladesh mobile number: `01XXXXXXXXX` (11 digits, second part 3 to 9), or `+8801XXXXXXXXX`, or `8801XXXXXXXXX`. Stored as `+8801XXXXXXXXX`. |
-| `email` | A valid address, lower-cased, at most 254 characters. |
+| `phone` | A Bangladesh mobile number: `01XXXXXXXXX` (11 digits, second part 3 to 9), or `+8801XXXXXXXXX`, or `8801XXXXXXXXX`. Stored as `+8801XXXXXXXXX`. Spaces and dashes are ignored, so `01712-345 678` is accepted (UC-28). |
+| `email` | Looks like `name@domain.tld`, with no spaces. Lower-cased, at most 254 characters (UC-12). |
 | `password` | At least 8 characters and at most 72 bytes in UTF-8. No composition rules, but it must not be the phone, the email or a very common password (UC-4). The limit of 72 bytes is a BCrypt limit. Most characters use 1 byte, a Bengali letter uses 3. |
 | `status` | `ACTIVE` or `DISABLED`. |
 
@@ -172,6 +172,9 @@ Called by Trip Service when an operator assigns a driver to a trip (diagram 10, 
 - A user who is DISABLED cannot log in or refresh. Existing access tokens work until they expire, at most 15 minutes.
 - Register and login are rate limited at the gateway [conventions section 8].
 - The seed script creates operator accounts with a generated password that is printed once and must be changed.
+- CORS allows the origins in `busmate.cors.allowed-origins` (UC-19).
+- Hibernate's JDBC error log is off, because it prints the phone or email of a duplicate (UC-21).
+- `/api/v1/auth/**` ignores an `Authorization` header. Any other unknown path needs a token (UC-18).
 
 ## 8. Errors specific to this service
 
@@ -196,3 +199,29 @@ Registering shows that an account exists. That is a known trade-off, because a p
 | UC-7 | Refresh token lifetime. | 7 days, rotating, with theft detection as in section 2. |
 | UC-8 | Does a driver have to change the initial password? | Not enforced in v1. Mention it in the driver app later. |
 | UC-9 | Lock an account after repeated failed logins? | No lock in v1. The gateway rate limit slows guessing. A lock would let someone block a victim's account on purpose. |
+
+## 10. Decisions taken on 2026-12-17 and 2026-12-20, all accepted
+
+UC-10 to UC-27 were accepted on 2026-12-17, UC-28 on 2026-12-20.
+
+| ID | Question | Decision |
+|---|---|---|
+| UC-10 | A phone or email that is empty or only spaces? | It counts as not given. |
+| UC-11 | Neither phone nor email given? | One 422 lists the problem on both fields, `phone` and `email`. |
+| UC-12 | What is a valid email? | Anything that looks like something@domain.tld, without spaces. No stricter check. |
+| UC-13 | Login with a missing field, or with a long password? | A missing or empty identifier or password gives 422. Every other failure gives the same 401 `INVALID_CREDENTIALS`. A password over 72 bytes is just a wrong password. |
+| UC-14 | Does a new login end older sessions? | No. Older refresh tokens stay valid, so one user can be logged in on several devices. |
+| UC-15 | Is the refresh cookie `Secure`? | Yes by default. `busmate.refresh-cookie.secure=false` turns it off for Safari in development. |
+| UC-16 | Does a failed refresh clear the cookie? | No. |
+| UC-17 | What do responses show for a missing phone or email, and how precise is `created_at`? | A missing phone or email is `null`. `created_at` has whole seconds. |
+| UC-18 | `Authorization` header on `/api/v1/auth/**`, and unknown paths? | `/api/v1/auth/**` ignores an `Authorization` header. Any other unknown path needs a token: 401 without one, 404 with one. |
+| UC-19 | CORS settings? | Origins come from `busmate.cors.allowed-origins` (default `http://localhost:5173`). Methods GET, POST, PATCH. Headers `Authorization`, `Content-Type`, `X-Correlation-Id`; the browser may also read `X-Correlation-Id`. Credentials are allowed. The preflight answer is cached for 1 hour. |
+| UC-20 | May the JWKS be cached? | Yes, for 5 minutes. It is sent as `application/json`. |
+| UC-21 | Hibernate JDBC error log? | Switched off. It prints the phone or email of a duplicate (NFR-6). |
+| UC-22 | What does `PATCH /users/me` need? | `full_name` is required. Other fields are ignored. |
+| UC-23 | Order of checks when the password is changed? | Required fields (422), then the current password (401), then the rules for the new password (422, field `new_password`). A new password equal to the current one is accepted. |
+| UC-24 | Paging of the driver list? | Page 0 and size 20 by default, newest first. A page or size out of range gives 422 on that field. A non-numeric value gives 400. |
+| UC-25 | `PATCH` on a driver? | `{}` gives 200 and changes nothing. `"status": "DISABLED"` always revokes the driver's refresh tokens. |
+| UC-26 | A driver that is not yours, or does not exist? | The same 404 in both cases. |
+| UC-27 | A parameter of the wrong type, such as a malformed id? | 400 `MALFORMED_REQUEST`. |
+| UC-28 | Spaces and dashes in a phone number? | They are ignored, so `01712-345 678` is accepted. |
