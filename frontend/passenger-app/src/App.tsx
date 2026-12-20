@@ -1,10 +1,13 @@
 import { Link, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth/useAuth.ts'
 import LoginPage from './pages/LoginPage.tsx'
 import ResultsPage from './pages/ResultsPage.tsx'
 import SearchPage from './pages/SearchPage.tsx'
 import SeatMapPage from './pages/SeatMapPage.tsx'
 
 export default function App() {
+  const { status, user, logout } = useAuth()
+
   return (
     <div className="min-h-screen bg-base-200">
       <header className="bg-base-100 shadow-sm">
@@ -12,9 +15,19 @@ export default function App() {
           <Link to="/" className="text-xl font-bold">
             BusMate BD
           </Link>
-          <Link to="/login" className="btn btn-ghost btn-sm">
-            Log in
-          </Link>
+          {status === 'authenticated' && user !== null && (
+            <div className="flex items-center gap-3">
+              <span className="text-sm">{user.full_name}</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void logout()}>
+                Log out
+              </button>
+            </div>
+          )}
+          {status === 'anonymous' && (
+            <Link to="/login" className="btn btn-ghost btn-sm">
+              Log in
+            </Link>
+          )}
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
