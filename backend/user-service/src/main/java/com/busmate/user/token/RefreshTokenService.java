@@ -20,8 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
  * base64url without padding (43 characters). Only its SHA-256 hash is stored.
  * Each token is used once: rotating revokes it and issues the next one. Presenting
  * a token that is already revoked is treated as theft and revokes every token of
- * that user. This class knows nothing about accounts; whether an account is still
- * active is checked by the caller.
+ * that user, with one exception: a token that was rotated less than the grace window
+ * ago gets a new token and nothing is revoked (ADR 0009). The browser can lose the
+ * answer of a rotation, for example when the page is reloaded at that moment, and then
+ * presents the old token again. This class knows nothing about accounts; whether an
+ * account is still active is checked by the caller.
  */
 @Service
 public class RefreshTokenService {
@@ -54,18 +57,22 @@ public class RefreshTokenService {
      */
     @Transactional(noRollbackFor = RefreshTokenException.class)
     public Rotation rotate(String presented) {
-        RefreshToken stored = repository.findByTokenHash(hashOrReject(presented))
+        byte[] hash = hashOrReject(presented);
+        RefreshToken stored = repository.findByTokenHash(hash)
                 .orElseThrow(() -> new RefreshTokenException(Reason.UNKNOWN));
         Instant now = clock.instant();
         if (stored.getRevokedAt() != null) {
-            throw reuse(stored.getUserId(), now);
+            return retryOrTheft(stored, stored.getRevokedAt(), stored.getRevokeReason(), now);
         }
         if (!stored.getExpiresAt().isAfter(now)) {
             throw new RefreshTokenException(Reason.EXPIRED);
         }
-        if (repository.revokeIfActive(stored.getId(), now) != 1) {
-            // Another request used this token between our read and our update.
-            throw reuse(stored.getUserId(), now);
+        if (repository.revokeIfActive(stored.getId(), now, RevokeReason.ROTATED.name()) != 1) {
+            // Another request used this token between our read and our update. That request
+            // has committed by now, so read what it wrote from the database.
+            RefreshTokenRepository.Revocation revocation = repository.findRevocationByTokenHash(hash)
+                    .orElseThrow(() -> new RefreshTokenException(Reason.UNKNOWN));
+            return retryOrTheft(stored, revocation.getRevokedAt(), revocation.getRevokeReason(), now);
         }
         return new Rotation(stored.getUserId(), issue(stored.getUserId()));
     }
@@ -77,17 +84,33 @@ public class RefreshTokenService {
             return;
         }
         repository.findByTokenHash(hash(presented))
-                .ifPresent(token -> repository.revokeIfActive(token.getId(), clock.instant()));
+                .ifPresent(token -> repository.revokeIfActive(token.getId(), clock.instant(), RevokeReason.LOGOUT.name()));
     }
 
     /** For a password change or a disabled account. */
     @Transactional
-    public void revokeAll(UUID userId) {
-        repository.revokeAllForUser(userId, clock.instant());
+    public void revokeAll(UUID userId, RevokeReason reason) {
+        repository.revokeAllForUser(userId, clock.instant(), reason.name());
+    }
+
+    /**
+     * A token that was rotated less than the grace window ago, and has not expired, gets
+     * a new token. Nothing is revoked. Any other revoked token counts as stolen: tokens
+     * revoked by logout, a password change or a disabled account never get this retry,
+     * and neither do tokens revoked before the reason was recorded.
+     */
+    private Rotation retryOrTheft(RefreshToken stored, Instant revokedAt, String reason, Instant now) {
+        boolean rotatedJustNow = RevokeReason.ROTATED.name().equals(reason)
+                && revokedAt != null
+                && revokedAt.plus(properties.graceWindow()).isAfter(now);
+        if (rotatedJustNow && stored.getExpiresAt().isAfter(now)) {
+            return new Rotation(stored.getUserId(), issue(stored.getUserId()));
+        }
+        throw reuse(stored.getUserId(), now);
     }
 
     private RefreshTokenException reuse(UUID userId, Instant now) {
-        repository.revokeAllForUser(userId, now);
+        repository.revokeAllForUser(userId, now, RevokeReason.THEFT.name());
         return new RefreshTokenException(Reason.REUSED);
     }
 
@@ -111,6 +134,9 @@ public class RefreshTokenService {
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
+
+    /** Why a token was revoked. Stored in refresh_tokens.revoke_reason. */
+    public enum RevokeReason { ROTATED, LOGOUT, PASSWORD_CHANGED, DISABLED, THEFT }
 
     /** A new token and its expiry. toString hides the value. */
     public record IssuedToken(String value, Instant expiresAt) {

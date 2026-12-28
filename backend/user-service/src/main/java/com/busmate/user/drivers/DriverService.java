@@ -94,7 +94,7 @@ public class DriverService {
         }
         User saved = users.saveAndFlush(driver);
         if (status == AccountStatus.DISABLED) {
-            refreshTokens.revokeAll(driverId);
+            refreshTokens.revokeAll(driverId, RefreshTokenService.RevokeReason.DISABLED);
         }
         return saved;
     }
