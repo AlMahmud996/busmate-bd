@@ -70,7 +70,7 @@ export default function LoginPage() {
             {busy ? 'Logging in' : 'Log in'}
           </button>
           <p className="text-center text-sm text-base-content/70">
-            No account yet? Registration comes next. <Link to="/" className="link">Back to search</Link>
+            No account yet? <Link to="/register" className="link">Register</Link>
           </p>
         </div>
       </form>

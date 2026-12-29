@@ -22,6 +22,18 @@ export async function login(identifier: string, password: string): Promise<Sessi
   return data.user
 }
 
+export interface RegisterInput {
+  full_name: string
+  phone: string
+  email?: string
+  password: string
+}
+
+/** Creates a passenger account. It does not log in: the caller does that next (UC-2). */
+export async function register(input: RegisterInput): Promise<void> {
+  await request<unknown>('/api/v1/auth/register', { method: 'POST', body: input })
+}
+
 export async function logout(): Promise<void> {
   try {
     await request<void>('/api/v1/auth/logout', { method: 'POST' })

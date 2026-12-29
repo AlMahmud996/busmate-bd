@@ -1,6 +1,7 @@
 import { Link, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth/useAuth.ts'
 import LoginPage from './pages/LoginPage.tsx'
+import RegisterPage from './pages/RegisterPage.tsx'
 import ResultsPage from './pages/ResultsPage.tsx'
 import SearchPage from './pages/SearchPage.tsx'
 import SeatMapPage from './pages/SeatMapPage.tsx'
@@ -24,9 +25,14 @@ export default function App() {
             </div>
           )}
           {status === 'anonymous' && (
-            <Link to="/login" className="btn btn-ghost btn-sm">
-              Log in
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link to="/login" className="btn btn-ghost btn-sm">
+                Log in
+              </Link>
+              <Link to="/register" className="btn btn-primary btn-sm">
+                Register
+              </Link>
+            </div>
           )}
         </div>
       </header>
@@ -39,6 +45,7 @@ export default function App() {
           <Route path="/trips" element={<ResultsPage />} />
           <Route path="/trip" element={<SeatMapPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>
