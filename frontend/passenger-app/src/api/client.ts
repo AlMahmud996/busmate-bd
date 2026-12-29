@@ -119,7 +119,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   try {
     return await send<T>(path, options, accessToken)
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) throw error
+    // A wrong password is also a 401, but a new token cannot fix it, so it is not retried.
+    if (!(error instanceof ApiError) || error.status !== 401 || error.code === 'INVALID_CREDENTIALS') throw error
     const fresh = await refreshAccessToken()
     if (fresh === null) throw error
     return send<T>(path, options, fresh)

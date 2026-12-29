@@ -1,6 +1,8 @@
 import { Link, Route, Routes } from 'react-router-dom'
+import RequireAuth from './auth/RequireAuth.tsx'
 import { useAuth } from './auth/useAuth.ts'
 import LoginPage from './pages/LoginPage.tsx'
+import ProfilePage from './pages/ProfilePage.tsx'
 import RegisterPage from './pages/RegisterPage.tsx'
 import ResultsPage from './pages/ResultsPage.tsx'
 import SearchPage from './pages/SearchPage.tsx'
@@ -18,7 +20,9 @@ export default function App() {
           </Link>
           {status === 'authenticated' && user !== null && (
             <div className="flex items-center gap-3">
-              <span className="text-sm">{user.full_name}</span>
+              <Link to="/profile" className="link link-hover text-sm">
+                {user.full_name}
+              </Link>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void logout()}>
                 Log out
               </button>
@@ -46,6 +50,9 @@ export default function App() {
           <Route path="/trip" element={<SeatMapPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="/profile" element={<ProfilePage />} />
+          </Route>
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>

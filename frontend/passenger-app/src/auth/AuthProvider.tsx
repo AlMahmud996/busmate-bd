@@ -45,7 +45,14 @@ export default function AuthProvider({ children }: Props) {
     setStatus('anonymous')
   }, [])
 
-  const value = useMemo<AuthValue>(() => ({ status, user, login, logout }), [status, user, login, logout])
+  const renameUser = useCallback((fullName: string) => {
+    setUser((current) => (current === null ? null : { ...current, full_name: fullName }))
+  }, [])
+
+  const value = useMemo<AuthValue>(
+    () => ({ status, user, login, logout, renameUser }),
+    [status, user, login, logout, renameUser],
+  )
 
   return <AuthContext value={value}>{children}</AuthContext>
 }
