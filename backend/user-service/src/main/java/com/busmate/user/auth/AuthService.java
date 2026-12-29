@@ -152,7 +152,7 @@ public class AuthService {
         Optional<User> account = users.findById(rotation.userId())
                 .filter(candidate -> candidate.getStatus() == AccountStatus.ACTIVE);
         if (account.isEmpty()) {
-            refreshTokens.revokeAll(rotation.userId());
+            refreshTokens.revokeAll(rotation.userId(), RefreshTokenService.RevokeReason.DISABLED);
             throw ApiException.refreshInvalid();
         }
         User user = account.get();

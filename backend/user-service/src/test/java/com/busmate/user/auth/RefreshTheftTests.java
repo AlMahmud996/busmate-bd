@@ -33,8 +33,11 @@ import org.springframework.test.web.servlet.ResultActions;
  * that ends in a 401. Inside a test transaction that is rolled back anyway, a revocation
  * that production would lose could not be seen. Here every call commits for real, and
  * what the test creates is deleted afterwards.
+ *
+ * The grace window of ADR 0009 is switched off here (0s), so the test sees the plain rule.
+ * RefreshGraceWindowTests covers the window itself.
  */
-@SpringBootTest
+@SpringBootTest(properties = "busmate.refresh-token.grace-window=0s")
 @AutoConfigureMockMvc
 class RefreshTheftTests {
 

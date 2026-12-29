@@ -33,6 +33,9 @@ public class RefreshToken {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    @Column(name = "revoke_reason", length = 20)
+    private String revokeReason;
+
     protected RefreshToken() {
     }
 
@@ -57,4 +60,5 @@ public class RefreshToken {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getRevokedAt() { return revokedAt; }
+    public String getRevokeReason() { return revokeReason; }
 }

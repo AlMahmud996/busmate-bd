@@ -8,6 +8,8 @@ import com.busmate.user.domain.User;
 import com.busmate.user.repository.RefreshTokenRepository;
 import com.busmate.user.repository.UserRepository;
 import com.busmate.user.token.RefreshTokenException.Reason;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -107,14 +109,16 @@ class RefreshTokenServiceTests {
     }
 
     @Test
-    void usingARotatedTokenAgainRevokesEveryTokenOfThatUser() {
+    void usingARotatedTokenAgainAfterTheWindowRevokesEveryTokenOfThatUser() {
         UUID userId = newUser();
         UUID bystander = newUser();
         service.issue(bystander);
         RefreshTokenService.IssuedToken first = service.issue(userId);
         RefreshTokenService.IssuedToken second = service.rotate(first.value()).token();
+        RefreshTokenService afterTheWindow = new RefreshTokenService(tokens, properties,
+                Clock.offset(Clock.systemUTC(), properties.graceWindow().plusSeconds(1)));
 
-        assertThat(reasonOf(() -> service.rotate(first.value()))).isEqualTo(Reason.REUSED);
+        assertThat(reasonOf(() -> afterTheWindow.rotate(first.value()))).isEqualTo(Reason.REUSED);
 
         assertThat(activeTokens(userId).size()).isEqualTo(0);
         assertThat(reasonOf(() -> service.rotate(second.value()))).isEqualTo(Reason.REUSED);
@@ -165,13 +169,107 @@ class RefreshTokenServiceTests {
         service.issue(userId);
         service.issue(userId);
 
-        service.revokeAll(userId);
+        service.revokeAll(userId, RefreshTokenService.RevokeReason.PASSWORD_CHANGED);
 
         assertThat(activeTokens(userId).size()).isEqualTo(0);
     }
 
     @Test
-    void whenTwoRequestsUseTheSameTokenOnlyOneWins() throws Exception {
+    void aRotatedTokenUsedAgainInsideTheWindowGetsANewTokenAndRevokesNothing() throws Exception {
+        UUID userId = newUser();
+        RefreshTokenService.IssuedToken first = service.issue(userId);
+        RefreshTokenService.IssuedToken second = service.rotate(first.value()).token();
+
+        RefreshTokenService.Rotation retry = service.rotate(first.value());
+
+        assertThat(retry.userId()).isEqualTo(userId);
+        assertThat(retry.token().value()).isNotEqualTo(second.value());
+        assertThat(activeTokens(userId).size()).isEqualTo(2);
+        assertThat(reasonRecorded(first.value())).isEqualTo("ROTATED");
+    }
+
+    @Test
+    void everyRevocationRecordsItsReason() throws Exception {
+        UUID userId = newUser();
+        String rotated = service.issue(userId).value();
+        service.rotate(rotated);
+        String loggedOut = service.issue(userId).value();
+        service.revoke(loggedOut);
+        String changed = service.issue(userId).value();
+        service.revokeAll(userId, RefreshTokenService.RevokeReason.PASSWORD_CHANGED);
+
+        assertThat(reasonRecorded(rotated)).isEqualTo("ROTATED");
+        assertThat(reasonRecorded(loggedOut)).isEqualTo("LOGOUT");
+        assertThat(reasonRecorded(changed)).isEqualTo("PASSWORD_CHANGED");
+    }
+
+    @Test
+    void aTokenRevokedByLogoutIsTheftEvenInsideTheWindow() {
+        UUID userId = newUser();
+        RefreshTokenService.IssuedToken loggedOut = service.issue(userId);
+        service.issue(userId);
+        service.revoke(loggedOut.value());
+
+        assertThat(reasonOf(() -> service.rotate(loggedOut.value()))).isEqualTo(Reason.REUSED);
+        assertThat(activeTokens(userId).size()).isEqualTo(0);
+    }
+
+    @Test
+    void aTokenRevokedByAPasswordChangeIsTheftEvenInsideTheWindow() {
+        UUID userId = newUser();
+        RefreshTokenService.IssuedToken token = service.issue(userId);
+        service.revokeAll(userId, RefreshTokenService.RevokeReason.PASSWORD_CHANGED);
+
+        assertThat(reasonOf(() -> service.rotate(token.value()))).isEqualTo(Reason.REUSED);
+    }
+
+    @Test
+    void aWindowOfZeroSwitchesTheRetryOff() {
+        UUID userId = newUser();
+        RefreshTokenService strict = new RefreshTokenService(tokens,
+                new RefreshTokenProperties(properties.ttl(), Duration.ZERO), Clock.systemUTC());
+        RefreshTokenService.IssuedToken first = strict.issue(userId);
+        strict.rotate(first.value());
+
+        assertThat(reasonOf(() -> strict.rotate(first.value()))).isEqualTo(Reason.REUSED);
+        assertThat(activeTokens(userId).size()).isEqualTo(0);
+    }
+
+    @Test
+    void aTokenRevokedBeforeTheReasonWasRecordedIsTheft() throws Exception {
+        UUID userId = newUser();
+        RefreshTokenService.IssuedToken token = service.issue(userId);
+        RefreshToken row = tokens.findByTokenHash(sha256(token.value())).orElseThrow();
+        row.revoke(Instant.now());
+        tokens.saveAndFlush(row);
+
+        assertThat(reasonOf(() -> service.rotate(token.value()))).isEqualTo(Reason.REUSED);
+    }
+
+    @Test
+    void aRotatedTokenThatHasExpiredGetsNoRetry() {
+        UUID userId = newUser();
+        RefreshTokenProperties longWindow = new RefreshTokenProperties(properties.ttl(), Duration.ofHours(1));
+        RefreshTokenService nearTheEnd = new RefreshTokenService(tokens, longWindow,
+                Clock.offset(Clock.systemUTC(), properties.ttl().minusMinutes(5)));
+        RefreshTokenService afterTheEnd = new RefreshTokenService(tokens, longWindow,
+                Clock.offset(Clock.systemUTC(), properties.ttl().plusMinutes(5)));
+        RefreshTokenService.IssuedToken token = service.issue(userId);
+        nearTheEnd.rotate(token.value());
+
+        assertThat(reasonOf(() -> afterTheEnd.rotate(token.value()))).isEqualTo(Reason.REUSED);
+    }
+
+    private String reasonRecorded(String value) throws Exception {
+        return tokens.findByTokenHash(sha256(value)).orElseThrow().getRevokeReason();
+    }
+
+    private static byte[] sha256(String value) throws Exception {
+        return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void whenTwoRequestsUseTheSameTokenBothGetANewOne() throws Exception {
         UUID userId = newUser();
         String value = service.issue(userId).value();
         CyclicBarrier barrier = new CyclicBarrier(2);
@@ -189,10 +287,10 @@ class RefreshTokenServiceTests {
             Future<Boolean> first = pool.submit(attempt);
             Future<Boolean> second = pool.submit(attempt);
             int wins = (first.get(20, TimeUnit.SECONDS) ? 1 : 0) + (second.get(20, TimeUnit.SECONDS) ? 1 : 0);
-            assertThat(wins).isEqualTo(1);
+            assertThat(wins).isEqualTo(2);
         } finally {
             pool.shutdownNow();
         }
-        assertThat(activeTokens(userId).size()).isEqualTo(0);
+        assertThat(activeTokens(userId).size()).isEqualTo(2);
     }
 }

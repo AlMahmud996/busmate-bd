@@ -73,7 +73,7 @@ public class ProfileService {
         });
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         users.saveAndFlush(user);
-        refreshTokens.revokeAll(userId);
+        refreshTokens.revokeAll(userId, RefreshTokenService.RevokeReason.PASSWORD_CHANGED);
     }
 
     private static void requireBoth(String currentPassword, String newPassword) {
