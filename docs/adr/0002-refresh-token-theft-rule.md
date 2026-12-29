@@ -1,6 +1,6 @@
 # ADR 0002: Refresh token theft rule, and the missing revoke reason
 
-Status: accepted
+Status: accepted, amended by ADR 0009
 Date recorded: 2026-12-20
 
 ## Context
@@ -16,12 +16,14 @@ reason for it.
 
 A token that is already revoked counts as stolen. The service revokes every
 refresh token of that user and answers 401 `REFRESH_INVALID`. The revocation
-is committed even though the call fails, which is one reason the services are
-not `@Transactional` (ADR 0004). A disabled account loses all its tokens and
+is committed even though the call fails. That is why `rotate` has
+`noRollbackFor = RefreshTokenException.class`, and why the caller, `AuthService`,
+has no transaction of its own (ADR 0004). A disabled account loses all its tokens and
 also gets 401 `REFRESH_INVALID`. The service logs a warning when the rule
 fires. `RefreshTheftTests` covers it with real commits.
 
-The rule stays as it is in v1.
+The rule stayed as it is when this ADR was written. ADR 0009 later added a short
+grace window for a token that was rotated a moment ago.
 
 ## Consequences
 
@@ -36,3 +38,12 @@ The rule stays as it is in v1.
 - [REC] A later migration adds a `revoke_reason` column (rotated, logout,
   password changed, disabled), and only a reused rotated token counts as theft.
   Not decided, and not needed for v1.
+
+## Update, 2026-12-21
+
+The consequences above turned out to be worse than written. A quick double page
+reload triggered the rule: the first refresh rotated the token, the reload
+cancelled the answer, and the browser presented the old token again. ADR 0009
+adds the `revoke_reason` column and a grace window for exactly this case. The
+statements above about the missing reason and the stale tab describe the state
+before ADR 0009.

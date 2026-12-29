@@ -1,6 +1,6 @@
-# ADR 0004: Service classes are not @Transactional
+# ADR 0004: Orchestrating services are not @Transactional
 
-Status: accepted
+Status: accepted, corrected on 2026-12-21
 Date recorded: 2026-12-20
 
 ## Context
@@ -16,10 +16,15 @@ Two things in User Service do not fit one big transaction.
 
 ## Decision
 
-The service classes carry no `@Transactional`. Each repository call runs in its
-own transaction. Where one step must be safe against a race, it is one
-statement: `revokeIfActive` is a conditional update that returns 1 when it
-revoked the token and 0 when someone else did.
+`AuthService`, `ProfileService` and `DriverService` carry no `@Transactional`.
+`RefreshTokenService` does, because a rotation reads, revokes and issues as one
+unit. Its `rotate` has `noRollbackFor = RefreshTokenException.class`, so the
+revocation of a reused token is committed when the call then fails. The two
+update queries in `RefreshTokenRepository` are `@Transactional` themselves, so
+they also work on an object that was built by hand and has no Spring proxy.
+Where one step must be safe against a race, it is one statement: `revokeIfActive`
+is a conditional update that returns 1 when it revoked the token and 0 when
+someone else did.
 
 ## Consequences
 
@@ -30,3 +35,10 @@ revoked the token and 0 when someone else did.
 - Tests follow the same rule. Most use `@Transactional` with a rollback at the
   end. A test that must see real commits (the theft rule, the register race)
   is not `@Transactional` and deletes what it created.
+- A `RefreshTokenService` built with `new` in a test has no proxy and so no
+  transaction. Its update queries then failed with "No active transaction", which
+  is why they carry the annotation themselves (ADR 0009).
+- Correction, 2026-12-21: the first version of this ADR said that no service class
+  is `@Transactional` and that every repository call has its own transaction.
+  Both statements were wrong. It was written from a summary, before the code of
+  `RefreshTokenService` had been read.

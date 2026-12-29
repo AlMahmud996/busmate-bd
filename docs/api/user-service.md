@@ -20,7 +20,7 @@ Operator accounts are created by a seed script, not by an endpoint [SRS section 
 Rules:
 
 - Refresh tokens rotate. Each refresh revokes the old one and issues a new one.
-- If a revoked refresh token is presented again, it is treated as a theft. All refresh tokens of that user are revoked, and the caller gets 401.
+- If a revoked refresh token is presented again, it is treated as a theft. All refresh tokens of that user are revoked, and the caller gets 401. The one exception is a token that was rotated less than 10 seconds ago (the grace window, UC-29): it gets a new token and nothing is revoked. This covers a page that was reloaded while the first refresh was running.
 - Logging out revokes that refresh token. Changing the password revokes all of them.
 - Signing keys carry a `kid`. The JWKS endpoint can publish two keys at once, so a key can be replaced without logging everybody out.
 - On localhost the browser sends the cookie across ports. In production the apps and the gateway need to share a site for `SameSite=Strict` to work.
@@ -101,7 +101,7 @@ Errors: 401 `INVALID_CREDENTIALS`. It is the same answer for an unknown identifi
 
 ### POST /auth/refresh
 
-No body. The cookie carries the token. Response 200 with a new `access_token` and `expires_in`, and a new cookie. Errors: 401 `REFRESH_INVALID` (missing, expired, revoked or reused). A failed refresh does not clear the cookie (UC-16). The response has no user object, so the app reads `GET /users/me`.
+No body. The cookie carries the token. Response 200 with a new `access_token` and `expires_in`, and a new cookie. Errors: 401 `REFRESH_INVALID` (missing, expired, revoked or reused). A failed refresh does not clear the cookie (UC-16). The response has no user object, so the app reads `GET /users/me`. A token that was rotated less than 10 seconds ago and comes back is not theft: it is answered like a first use, with a new token (UC-29).
 
 ### POST /auth/logout
 
@@ -225,3 +225,4 @@ UC-10 to UC-27 were accepted on 2026-12-17, UC-28 on 2026-12-20.
 | UC-26 | A driver that is not yours, or does not exist? | The same 404 in both cases. |
 | UC-27 | A parameter of the wrong type, such as a malformed id? | 400 `MALFORMED_REQUEST`. |
 | UC-28 | Spaces and dashes in a phone number? | They are ignored, so `01712-345 678` is accepted. |
+| UC-29 | A rotated refresh token comes back a moment later? | Within 10 seconds (`busmate.refresh-token.grace-window`, `0s` switches it off) it is not theft. The service issues a new token, answers 200 and revokes nothing. This covers a lost answer, for example a page reload during the refresh. After the window, or for a token revoked by logout, a password change or a disabled account, it is theft as before. A thief who replays a stolen token inside the window also gets a session (ADR 0009). |
