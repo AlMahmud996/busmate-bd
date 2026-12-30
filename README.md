@@ -16,8 +16,9 @@ The design of the booking core is done: requirements (SRS v0.5), diagrams 01 to
 
 The User Service is built and tested: register, login, refresh with rotation,
 the public key as a JWKS, the own-account endpoints, driver accounts and the
-internal driver check. The passenger app is a demo on mock data. Next come the
-connection of the app to the User Service, then the Trip and Booking services.
+internal driver check. The passenger app uses it for login, registration and the
+profile page. Its search and seat screens are still demo data. The Trip Service
+contract is approved, and the Trip Service is next, then the Booking Service.
 
 The first version has no gateway, simulates payment inside the Booking Service
 and uses polling instead of WebSockets. Tracking, the operator dashboard, the
@@ -106,6 +107,7 @@ with "Connection refused" when the stack is down.
 - docs/requirements/SRS.md: what the system must do
 - docs/diagrams/: architecture diagrams and the reasoning behind them
 - docs/api/: API conventions and service contracts
+- docs/adr/: why the code is the way it is, one decision per file
 
 ## Workflow
 
