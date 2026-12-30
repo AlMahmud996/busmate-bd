@@ -1,6 +1,6 @@
 # Trip Service API contract
 
-Status: DRAFT for review. Not final until approved. Based on SRS v0.5, diagrams 05 v2, 07 and 10, and the API conventions (docs/api/conventions.md).
+Status: APPROVED on 2026-12-30. Based on SRS v0.5, diagrams 05 v2, 07 and 10, and the API conventions (docs/api/conventions.md).
 
 Legend: [SRS] is a confirmed requirement. [REC] is a recommendation, not in the SRS. Decisions are in section 9.
 
@@ -397,9 +397,9 @@ The other cases use the common codes of the conventions: `VALIDATION_FAILED` wit
 
 Two trips overlap when their time spans, from departure to estimated arrival, share any moment. A bus or a driver can start a trip at the exact moment another one ends. There is no turnaround buffer in v1.
 
-## 9. Decisions taken on 2026-12-29, accepted as recommended
+## 9. Decisions taken on 2026-12-29 and 2026-12-30, all accepted as recommended
 
-TC-15 was added while writing this contract and still needs a yes.
+TC-15 was added while writing this contract and accepted on 2026-12-30.
 
 | ID | Question | Decision |
 |---|---|---|
@@ -417,4 +417,4 @@ TC-15 was added while writing this contract and still needs a yes.
 | TC-12 | Protection of the internal endpoints. | No token required at service level in v1, as in ADR 0001. Service tokens are a version 2 item. |
 | TC-13 | Source of `operator_name` (Q9). | The `name` claim of the operator's token, copied when the trip is created. |
 | TC-14 | Size limits. | 1 to 60 seats per bus, 2 to 30 stops per route, a departure at most 365 days ahead, a fare from 0.00 to 100000.00. |
-| TC-15 | Seats on the same spot. | Not accepted: no two seats of a bus share a row and a column. [REC] New in this draft. |
+| TC-15 | Seats on the same spot. | Not accepted: no two seats of a bus share a row and a column. Added during the contract review. |
